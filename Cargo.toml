@@ -1,0 +1,16 @@
+[workspace]
+members  = ["contracts/*"]
+resolver = "3"
+
+[profile.release]
+opt-level       = 3    # Use slightly better optimizations.
+overflow-checks = true # Trap on integer overflow instead of wrapping.
+
+
+[workspace.dependencies]
+cosmwasm-schema = "2.2.2"
+cosmwasm-std    = { version = "2.2.2", features = ["stargate", "cosmwasm_2_1"] }
+cw-storage-plus = "2.0.0"
+cw-utils        = "2.0.0"
+cw2             = "2.0.0"
+thiserror       = "1"

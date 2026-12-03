@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "workingDirectory": ".",
+  // The central workflow installs the compiler from rust-toolchain.toml (1.86.0, the
+  // optimizer's Rust) and nothing else.
+  "toolchain": "rust",
+  "commands": {
+    // llvm-tools-preview and cargo-llvm-cov are the coverage tooling, pinned and
+    // built from a locked dependency graph.
+    "install": "rustup component add llvm-tools-preview && cargo install cargo-llvm-cov --locked --version 0.6.24 && cargo fetch --locked",
+    "lint": "cargo clippy --all-targets --all-features --locked -- -D warnings",
+    // rustfmt is the formatter; the gate is named for the shape it fills.
+    "prettier": "cargo fmt --all --check",
+    "typeCheck": "cargo check --all-targets --locked",
+    "test": "cargo test --locked",
+    // Measured floor at extraction from burnt-labs/contracts: lines 98.88%,
+    // functions 100%, regions 82.43%. llvm-cov reports no branch data on stable, so
+    // the branches threshold is enforced against region coverage. Ratchet upward only.
+    "coverage": "cargo llvm-cov --locked --fail-under-lines 98 --fail-under-functions 100 --fail-under-regions 82",
+    "build": "cargo build --release --locked",
+  },
+  "coverageThresholds": { "lines": 98, "functions": 100, "branches": 82 },
+}

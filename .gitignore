@@ -1,0 +1,29 @@
+# Build results
+/target
+**/target
+**/schema
+# optimizer build cache, mounted into the container by CI (see Basic.yml)
+/.optimizer
+.vscode
+/artifacts
+# Cargo+Git helper file
+(https://github.com/rust-lang/cargo/blob/0.44.1/src/cargo/s$
+.cargo-ok
+
+# Text file backups
+**/*.rs.bk
+
+# macOS
+.DS_Store
+**/.DS_STORE
+
+# IDEs
+*.iml
+.idea
+
+**/.editorconfig
+**/.circleci/
+
+.env
+wasm/
+/node_modules

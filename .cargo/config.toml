@@ -1,0 +1,6 @@
+[alias]
+schema = "run --example one_way_swap_schema"
+wasm   = "build --release --lib --target wasm32-unknown-unknown"
+
+[env]
+RUSTFLAGS = "-C link-arg=-s"

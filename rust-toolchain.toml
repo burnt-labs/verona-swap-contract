@@ -1,0 +1,8 @@
+# The cosmwasm/optimizer:0.17.0 image builds releases with Rust 1.86.0, so that is the
+# real lower bound: code that only compiles on something newer cannot be released.
+# Bump together with OPTIMIZER_VERSION in the workflows and the justfile.
+[toolchain]
+channel    = "1.86.0"
+components = ["rustfmt", "clippy"]
+profile    = "minimal"
+targets    = ["wasm32-unknown-unknown"]
