@@ -1,0 +1,77 @@
+# The shared github-workflows platform cannot yet validate an externally signed CosmWasm
+# transaction, broadcast it once and verify the committed instance. Move this operation
+# to the shared platform when it supports those steps.
+#
+# No key is stored here. The signed bytes come from the `mainnet` environment secret
+# SIGNED_INSTANTIATE_TX, never from an input: this repository and its run logs are public. Limit
+# that environment to `main` before first use. Steps are in the README. Pull requests never run
+# this file; the offline tests run in artifacts.yml.
+name: Instantiate on mainnet
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Check without broadcasting, send once, or recover the record by hash."
+        type: choice
+        options: [check, send, record]
+        default: check
+      tx_hash:
+        description: "Transaction hash for record only"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instantiate-mainnet
+  cancel-in-progress: false
+
+jobs:
+  instantiate:
+    name: ${{ inputs.operation }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubicloud-standard-2
+    environment: mainnet
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: contracts/one_way_swap/scripts
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install python3-cryptography
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends python3-cryptography
+
+      - name: Test the validator
+        run: /usr/bin/python3 -m unittest test_instantiate
+
+      - name: Check
+        if: inputs.operation == 'check'
+        env:
+          SIGNED_TX: ${{ secrets.SIGNED_INSTANTIATE_TX }}
+        run: /usr/bin/python3 instantiate.py check
+
+      - name: Send once and verify
+        if: inputs.operation == 'send'
+        env:
+          SIGNED_TX: ${{ secrets.SIGNED_INSTANTIATE_TX }}
+        run: /usr/bin/python3 instantiate.py send --record "$RUNNER_TEMP/record.md"
+
+      - name: Read back
+        if: inputs.operation == 'record'
+        env:
+          TX_HASH: ${{ inputs.tx_hash }}
+        run: /usr/bin/python3 instantiate.py record --tx-hash "$TX_HASH" --record "$RUNNER_TEMP/record.md"
+
+      - name: Upload the deployment record
+        if: inputs.operation != 'check'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mainnet-deployment-record
+          path: ${{ runner.temp }}/record.md
+          if-no-files-found: error

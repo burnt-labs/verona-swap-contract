@@ -1,8 +1,9 @@
 # Sanctioned bespoke (carried over from burnt-labs/contracts Basic.yml): the shared
 # github-workflows platform has no CosmWasm optimizer artifact flow. Code quality
 # (fmt, clippy, check, test, coverage) runs through the org's required quality
-# workflow from .github/quality-policy.jsonc; this file only proves the release
-# artifact builds reproducibly and is instantiable. Revisit when the platform has one.
+# workflow from .github/quality-policy.jsonc; this file proves the release
+# artifact builds reproducibly and is instantiable, and runs the offline tests of
+# instantiate.py, which need no secret or environment. Revisit when the platform has one.
 name: Contract artifacts
 
 on:
@@ -67,3 +68,19 @@ jobs:
           path: |
             artifacts/*.wasm
             artifacts/checksums.txt
+
+  instantiate-script:
+    name: Instantiate script tests
+    runs-on: ubicloud-standard-2
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install python3-cryptography
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends python3-cryptography
+
+      - name: Test offline
+        working-directory: contracts/one_way_swap/scripts
+        run: /usr/bin/python3 -m unittest -v test_instantiate
