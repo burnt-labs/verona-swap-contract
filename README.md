@@ -37,6 +37,27 @@ Never use `uverona` (a display alias of `uxion` that holds no balance). Both tok
 
 Records are in [`deployments/`](deployments/).
 
+### Create the mainnet instance
+
+Proposal 68 stored code 70. The proposer signs locally and serves as both contract and recovery admin.
+The [manual workflow](.github/workflows/instantiate-mainnet.yml) creates one instance with no funds
+attached. The only cost is the 250 uxion transaction fee. Funding and rate updates are separate.
+
+1. Confirm that only `main` can deploy to the GitHub `mainnet` environment. Use a private directory
+   outside the checkout for transaction files. The signing key stays on the operator's machine.
+2. Follow the [local commands](contracts/one_way_swap/scripts/instantiate.py) to prepare, review, sign,
+   encode and check the transaction. Verify the denoms, both admin roles and the fresh CoinGecko
+   USDC/USD ÷ VERONA/USD rate before signing. The transaction expires after 1,200 blocks.
+3. Run `gh secret set SIGNED_INSTANTIATE_TX --repo burnt-labs/verona-swap-contract --env mainnet < signed.b64`.
+   Never put the signed bytes in a dispatch input or pull request.
+4. Run **Instantiate on mainnet** from `main` with `check`. After it passes, run `send` once.
+   Save the printed transaction hash. Remove `SIGNED_INSTANTIATE_TX` when the run finishes.
+5. Check the receipt and live configuration in the deployment record before funding. Add the verified
+   record to `deployments/` in a pull request.
+
+If the result is uncertain, run `record` with the transaction hash. Do not sign or send again until
+the result is known. The index can lag even after the transaction expires.
+
 ## Build
 
 ```bash
