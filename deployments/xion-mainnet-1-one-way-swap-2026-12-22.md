@@ -26,6 +26,7 @@ The rate stays fixed until an admin updates it. No automated rate updates were e
 | --- | --- | --- | --- | --- |
 | Instantiate with no funds | 27324745 | 16:14:22 | 250 uxion | [`F101C103D1883E46F1E1A60CF69C73DD5AEE0795188B42F2702E55E5DB4DE58D`](https://api.xion-mainnet-1.burnt.com/cosmos/tx/v1beta1/txs/F101C103D1883E46F1E1A60CF69C73DD5AEE0795188B42F2702E55E5DB4DE58D) |
 | Send 12 VERONA | 27324838 | 16:16:59 | 200 uxion | [`A10308FC560509C63E13DF62E39F35E9F2E8E36404D9CE39B62809CB66E93BC8`](https://api.xion-mainnet-1.burnt.com/cosmos/tx/v1beta1/txs/A10308FC560509C63E13DF62E39F35E9F2E8E36404D9CE39B62809CB66E93BC8) |
+| Swap 1 USDC.noble for 11.150969 VERONA | 27326922 | 17:15:49 | 250 uxion | [`CDA1AE0705F65665EF629B03779CF0A86D39DCB3F3400B40F670619453D02012`](https://api.xion-mainnet-1.burnt.com/cosmos/tx/v1beta1/txs/CDA1AE0705F65665EF629B03779CF0A86D39DCB3F3400B40F670619453D02012) |
 
 ## Verification
 
@@ -43,5 +44,19 @@ The rate stays fixed until an admin updates it. No automated rate updates were e
   Height-pinned queries on both providers showed no balance at blocks `27324745` and `27324837`.
   Block `27324838` showed `12000000` uxion. Public swaps can change the
   [available balance](https://api.xion-mainnet-1.burnt.com/cosmos/bank/v1beta1/balances/xion1sq4ykuxghl949knh7fjdrx2ux04sn8znpl3wv4js2ldk2f0tlyrshdxhm4).
-- Both assets use six decimal places. Simulating 1 USDC.noble returned `11150969` uxion
-  (11.150969 VERONA). No live swap was submitted during verification.
+
+### Live swap
+
+The creator swapped **1 USDC.noble for 11.150969 VERONA**. Both assets use six decimal
+places. The contract paid exactly the simulated amount, which the sender also set as
+`min_out` (`11150969` uxion). The transaction used 169,913 gas. After the 250 uxion fee,
+the sender gained **11.150719 VERONA**.
+
+Burnt and Polkachu confirmed the successful receipt and the contract balances on either side of the swap.
+
+| Contract balance | Before (block 27326921) | After (block 27326922) |
+| --- | ---: | ---: |
+| USDC.noble | 0 | 1 |
+| VERONA | 12 | 0.849031 |
+
+At the initial rate, the remaining 0.849031 VERONA was insufficient for another 1 USDC.noble swap.
