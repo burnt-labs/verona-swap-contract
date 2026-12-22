@@ -4,9 +4,12 @@ import base64
 import contextlib
 import hashlib
 import io
+import os
+import runpy
 import tempfile
 import time
 import unittest
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -89,7 +92,7 @@ class Chain:
         self.instances, self.sequence, self.verona = [], SEQUENCE, "0.0895928"
         self.quote_age, self.gas = 0, "171307"
         self.broadcast_code, self.broadcast_error, self.commit = 0, False, True
-        self.tx_code, self.config, self.down = 0, {}, ()
+        self.tx_code, self.config, self.balances, self.down = 0, {}, [], ()
         self.sent, self.posts = [], []
         for name, value in state.items():
             assert hasattr(self, name), name
@@ -139,7 +142,7 @@ class Chain:
             config = {"admin": i.ADMIN, "pending_admin": None, "in_denom": i.IN_DENOM, "out_denom": "uxion"}
             return {"data": {**config, "rate": RATE, **self.config}}
         if "/balances/" in path:
-            return {"balances": []}
+            return {"balances": self.balances}
         if path.endswith(f"/contract/{CONTRACT}"):
             return {"contract_info": {"code_id": "70", "creator": i.ADMIN, "admin": i.ADMIN, "label": i.LABEL}}
         raise AssertionError(url)
@@ -168,6 +171,22 @@ class Tests(unittest.TestCase):
             for secret in (args[0], args[0][-80:]):
                 self.assertNotIn(secret, f"{out.getvalue()}{error}{text}")
         return text, error, out.getvalue()
+
+    def run_main(self, chain, *argv, signed_tx=None, **env):
+        """(exit status, stdout, stderr) of the command line, which must drop SIGNED_TX from the environment."""
+        env = {"PATH": "", **env, **({"SIGNED_TX": signed_tx} if signed_tx else {})}
+        out, err, status = io.StringIO(), io.StringIO(), 0
+        with mock.patch.object(i, "http", chain), mock.patch.object(i.time, "sleep"):
+            with mock.patch("sys.argv", ["instantiate.py", *argv]), mock.patch.dict(os.environ, env, clear=True):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    try:
+                        i.main()
+                    except SystemExit as stopped:
+                        status = stopped.code
+                self.assertNotIn("SIGNED_TX", os.environ)
+        if signed_tx:
+            self.assertNotIn(signed_tx, f"{out.getvalue()}{err.getvalue()}{status}")
+        return status, out.getvalue(), err.getvalue()
 
     def refused(self, encoded, text, kind=i.Refused, **state):
         chain = Chain(**state)
@@ -218,6 +237,7 @@ class Tests(unittest.TestCase):
             ("msg is not the", body_with(value=good.replace("uxion", "uverona"))),
             ("msg is not the", body_with(value=good[:-1] + ', "x": "1"}')),
             ("repeats a field", body_with(value=good[:-1] + f', "rate": "{RATE}"}}')),
+            ("sender is not text", body_with(sender=b"\xff")),
             ("not JSON", body_with(value="[]x")),
             ("not a JSON object", body_with(value=i.json.dumps(list(msg.items())))),
             ("not a JSON object", body_with(value='"text"')),
@@ -249,6 +269,26 @@ class Tests(unittest.TestCase):
         self.refused(signed(high_s=True), "signature is not valid")
         self.refused(signed(chain="xion-testnet-2"), "signature is not valid")
         self.refused(signed(key=OTHER_KEY), "different key")
+
+    def test_refuses_wrong_signature_or_key_length(self):
+        document = b"document"
+        good, key = sign(document), public_key()
+        self.assertTrue(i.signature_ok(key, good, document))
+        uncompressed = KEY.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+        for name, bad_key, signature in (
+            ("short signature", key, good[:-1]),
+            ("long signature", key, good + b"\0"),
+            ("empty signature", key, b""),
+            ("same numbers, padded", key, good[:32] + b"\0" + good[32:]),
+            ("uncompressed key", uncompressed, good),
+            ("not a curve point", b"\5" + key[1:], good),
+        ):
+            with self.subTest(name):
+                self.assertFalse(i.signature_ok(bad_key, signature, document))
+        tx = i.parse_signed(signed())
+        padded = tx["signature"][:32] + b"\0" + tx["signature"][32:]
+        encoded = base64.b64encode(i.tx_raw(tx["body"], tx["auth_info"], padded)).decode()
+        self.refused(encoded, "signature is not valid")
 
     def test_refuses_wrong_chain_state(self):
         self.refused(signed(timeout=HEIGHT + 5), "expires in")
@@ -291,6 +331,36 @@ class Tests(unittest.TestCase):
             with mock.patch("urllib.request.urlopen", return_value=answer):
                 with self.assertRaisesRegex(i.Unavailable, text):
                     i.http("https://example.invalid/x")
+
+    def test_http_returns_the_object_and_height(self):
+        for headers, height in (({"x-cosmos-block-height": "7"}, 7), ({}, 0)):
+            answer = mock.MagicMock()
+            answer.__enter__.return_value = mock.Mock(read=lambda: b'{"price": 0.1}', headers=headers)
+            with mock.patch("urllib.request.urlopen", return_value=answer) as urlopen:
+                self.assertEqual(i.http("https://example.invalid/x", {"a": 1}), ({"price": Decimal("0.1")}, height))
+            request = urlopen.call_args.args[0]
+            self.assertEqual((request.get_method(), request.data), ("POST", b'{"a": 1}'))
+
+    def test_http_errors_are_unavailable(self):
+        def failure(status, body):
+            error = urllib.error.HTTPError("https://example.invalid/x", status, "", {}, io.BytesIO(body))
+            self.addCleanup(error.close)
+            return error
+
+        for text, error in (
+            ("x: HTTP 503: node is down", failure(503, b'{"message": "node is down"}')),
+            ("x: HTTP 502: no detail", failure(502, b"<html>")),
+            ("x: HTTP 500: no detail", failure(500, b"{}")),
+            ("x: HTTP 500: no detail", failure(500, b"[]")),
+            ("x: TimeoutError", TimeoutError("private detail")),
+        ):
+            with self.subTest(text), mock.patch("urllib.request.urlopen", side_effect=error):
+                with self.assertRaises(i.Unavailable) as caught:
+                    i.http("https://example.invalid/x?query")
+                self.assertEqual(str(caught.exception), f"https://example.invalid/{text}")
+        missing = failure(404, b'{"code": 5, "message": "tx not found: AA"}')
+        with mock.patch("urllib.request.urlopen", side_effect=missing):
+            self.assertIsNone(i.get_tx("AA"))
 
     def test_lost_reply_is_looked_up_and_never_resent(self):
         chain = Chain(broadcast_error=True)
@@ -358,6 +428,58 @@ class Tests(unittest.TestCase):
                 self.assertIsInstance(error, kind)
                 self.assertIn(text, str(error))
                 self.assertIsNone(record)
+
+    def test_command_line(self):
+        encoded, tx_hash = signed(), "ab" * 32
+        with tempfile.TemporaryDirectory() as folder:
+            unsigned, sent, read = (Path(folder) / name for name in ("unsigned.json", "sent.md", "read.md"))
+            chain = Chain()
+            status, out, _ = self.run_main(chain, "prepare", "--out", str(unsigned))
+            self.assertEqual((status, chain.sent), (0, []))
+            self.assertIn("no funds", out)
+            self.assertEqual(i.json.loads(unsigned.read_text())["signatures"], [])
+
+            status, out, _ = self.run_main(chain, "check", signed_tx=encoded)
+            self.assertEqual((status, chain.sent), (0, []))
+            self.assertIn("checks passed", out)
+
+            self.assertEqual(self.run_main(chain, "send", "--record", str(sent), signed_tx=encoded)[0], 0)
+            self.assertEqual(len(chain.sent), 1)
+            self.assertIn("- Verified by: local readback\n", sent.read_text())
+            self.assertIn("- Balance at readback: none\n", sent.read_text())
+
+            run = {"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "42"}
+            chain = Chain(balances=[{"amount": "5", "denom": "uxion"}])
+            arguments = ("record", "--tx-hash", tx_hash, "--record", str(read))
+            self.assertEqual(self.run_main(chain, *arguments, **run)[0], 0)
+            self.assertEqual(chain.posts, [])
+            for text in (tx_hash.upper(), "by: https://github.com/o/r/actions/runs/42\n", "readback: 5 uxion\n"):
+                self.assertIn(text, read.read_text())
+
+    def test_command_line_refusals(self):
+        with tempfile.TemporaryDirectory() as folder:
+            record = Path(folder) / "record.md"
+            write = ("--record", str(record))
+            for text, argv, state in (
+                ("REFUSED: SIGNED_TX is empty", ("check",), {}),
+                ("REFUSED: SIGNED_TX is empty", ("send", *write), {}),
+                ("REFUSED: --tx-hash must be 64 hex", ("record", "--tx-hash", "../" + "a" * 61, *write), {}),
+                ("REFUSED: endpoint serves", ("prepare", "--out", str(record)), {"chain_id": "xion-testnet-2"}),
+            ):
+                with self.subTest(text):
+                    chain = Chain(**state)
+                    status, _, _ = self.run_main(chain, *argv)
+                    self.assertIn(text, status)
+                    self.assertEqual((chain.posts, record.exists()), ([], False))
+            status, _, errors = self.run_main(Chain(commit=False), "record", "--tx-hash", "a" * 64, *write)
+            self.assertEqual((status, record.exists()), (3, False))
+            self.assertIn("Do not send or sign again", errors)
+
+    def test_runs_as_a_script(self):
+        with mock.patch("sys.argv", ["instantiate.py", "check"]), mock.patch.dict(os.environ, {"SIGNED_TX": ""}):
+            with self.assertRaises(SystemExit) as stopped:
+                runpy.run_path(i.__file__, run_name="__main__")
+        self.assertEqual(stopped.exception.code, "REFUSED: SIGNED_TX is empty")
 
     def test_rate_matches_testnet_instance(self):
         now = int(time.time())
