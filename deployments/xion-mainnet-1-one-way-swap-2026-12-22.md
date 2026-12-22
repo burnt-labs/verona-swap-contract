@@ -1,4 +1,4 @@
-# XION mainnet one-way swap deployment
+# VERONA mainnet one-way swap deployment
 
 The `one_way_swap` contract on `xion-mainnet-1` exchanges USDC.noble for VERONA.
 The accepted denom traces to `transfer/channel-2/uusdc` from `noble-1`.
@@ -32,12 +32,16 @@ The rate stays fixed until an admin updates it. No automated rate updates were e
 - The [optimized build](https://github.com/burnt-labs/verona-swap-contract/actions/runs/51103965555) of
   [the unchanged Rust source](https://github.com/burnt-labs/verona-swap-contract/commit/82e595cace53b8ffc01be37ec03f075c9f70f194)
   matched mainnet code `70` and [testnet code `2332`](xion-testnet-2-one-way-swap-2026-11-30.md).
+  The optimizer was `cosmwasm/optimizer:0.17.0@sha256:7e0b9229c1a4118d0c9a2af2e7f5d95a91f264c26a2ce5681c779926e74d7f85`.
   The 281,929-byte `one_way_swap.wasm` has SHA-256
   `e6e3e10f2149686763a3b2643a4def44dc1731bb8746922943f057bb6e201df4`.
-- The [deployment workflow](https://github.com/burnt-labs/verona-swap-contract/actions/runs/51106240141)
-  verified the instance. Burnt and Polkachu returned the same admin roles and
+- The [deployment workflow](https://github.com/burnt-labs/verona-swap-contract/actions/runs/51106240141/job/157814301183)
+  checked the signed rate against a fresh CoinGecko quote. It was 0.17% from the market rate.
+  The workflow verified `Config` and logged an empty balance at 16:14:31 UTC, before the 16:16:59 UTC funding receipt.
+- Burnt and Polkachu returned the same admin roles and
   [configuration](https://api.xion-mainnet-1.burnt.com/cosmwasm/wasm/v1/contract/xion1sq4ykuxghl949knh7fjdrx2ux04sn8znpl3wv4js2ldk2f0tlyrshdxhm4/smart/eyJjb25maWciOnt9fQ==).
+  Height-pinned queries on both providers showed no balance at blocks `27324745` and `27324837`.
+  Block `27324838` showed `12000000` uxion. Public swaps can change the
+  [available balance](https://api.xion-mainnet-1.burnt.com/cosmos/bank/v1beta1/balances/xion1sq4ykuxghl949knh7fjdrx2ux04sn8znpl3wv4js2ldk2f0tlyrshdxhm4).
 - Both assets use six decimal places. Simulating 1 USDC.noble returned `11150969` uxion
   (11.150969 VERONA). No live swap was submitted during verification.
-- Both providers reported an empty balance before funding and `12000000` uxion immediately
-  after funding. Public swaps can change the [available balance](https://api.xion-mainnet-1.burnt.com/cosmos/bank/v1beta1/balances/xion1sq4ykuxghl949knh7fjdrx2ux04sn8znpl3wv4js2ldk2f0tlyrshdxhm4).
