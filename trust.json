@@ -1,5 +1,7 @@
 {
-  "files": {},
-  "sealed": "b6e9ebae205b0a8c144dddeb6cb21075c9163a03",
+  "files": {
+    "stats.json": "feb8c33a312976ed1ed1889e46ddf19f39504f10ff06740b069f0b7dbcd24a0b"
+  },
+  "sealed": "4a7d6636b8a7ef42aab5b048e3a9ed6c0208a6bb",
   "version": 1
 }
