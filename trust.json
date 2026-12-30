@@ -2,8 +2,8 @@
   "files": {
     "memory/INDEX.md": "867cfa5665ff09154164c1bfa1c7f3bcb8e47eed538804d4c31f389adbd72026",
     "memory/notes/instantiate-single-broadcast-recovery.md": "ee4817d40c2d51319b0cdb926bf4cc0cc1a859c981649745bd50d8747c510829",
-    "stats.json": "4edc32cca8d5912fb7db94076b402791aca42f1f26ba78ffb415c56909d3f674"
+    "stats.json": "90703cce75eff83094e31a14b8e78578807ee7e02d74d227694878c45c6ad85a"
   },
-  "sealed": "e6af39c1c2c3eb64e908d9fff7d3005998385529",
+  "sealed": "6c0d04c3a3ff7334f63aa248ce1669045ce1bf8f",
   "version": 1
 }
